@@ -67,6 +67,29 @@ export function jpycPaymentFrom(raw) {
   };
 }
 
+/**
+ * facilitator に確かめてもらうだけ（チェーンには送らない）。だめなら理由つきの Error。
+ * ゲートウェイは「確かめる → 中身を作る → 中身が成功（4xx・5xx でない）なら送金して渡す」の順にする。
+ * 2026-12-15 の本番試験で、FX/Crypto Brain が 422（入力不足）を返したのに 7.5 JPYC を取っていたため。
+ */
+export async function jpycVerify(payment, requirement) {
+  let r;
+  try {
+    r = await fetch(`${FAC_URL}/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${FAC_TOKEN}` },
+      body: JSON.stringify({ paymentPayload: payment, paymentRequirements: requirement }),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (e) {
+    throw new Error(`facilitator unreachable: ${e.message}`);
+  }
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j) throw new Error(`facilitator error: HTTP ${r.status}`);
+  if (!j.isValid) throw new Error(j.invalidReason || "verify failed");
+  return { payer: j.payer };
+}
+
 /** facilitator に確かめて送ってもらう。成功なら { hash }、だめなら理由つきの Error */
 export async function jpycSettle(payment, requirement) {
   let r;

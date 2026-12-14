@@ -74,13 +74,13 @@ def stop(p):
         pass
 
 
-class Echo(http.server.BaseHTTPRequestHandler):   # 偽の転送先: 何でも 200
+class Echo(http.server.BaseHTTPRequestHandler):   # 偽の転送先: 何でも 200（本文に fail422 があれば 422）
     def _ok(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if n:
-            self.rfile.read(n)
-        b = json.dumps({"ok": True, "upstream_path": self.path}).encode()
-        self.send_response(200)
+        raw = self.rfile.read(n) if n else b""
+        bad = b"fail422" in raw
+        b = json.dumps({"ok": not bad, "upstream_path": self.path, **({"error": "at least one evidence field is required"} if bad else {})}).encode()
+        self.send_response(422 if bad else 200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(b)))
         self.end_headers()
@@ -177,6 +177,11 @@ try:
         check(f"[{name}] 別の送り先あての署名は 402（前は通っていた）", s == 402, d.decode()[:120])
         b2 = bal(buyer["address"], payto, thief)
         check(f"[{name}] 断ったときは JPYC は動かない", abs(b2[payto] - b0[payto] - 2 * price) < 1e-9 and b2[thief] == 0.0, str(b2))
+        # 中身が失敗（422）なら代金を取らない（2026-12-15 本番で FX/Crypto Brain が 422 でも取っていた）
+        rc, o, e = node(KX, "pay.mjs", url, "--body", json.dumps({**BODY, "note": "fail422"}), "--max-jpyc", "200", "--yes", env={"BUYER_PRIVATE_KEY": buyer["key"]})
+        res = json.loads(o) if o.strip().startswith("{") else {}
+        b3 = bal(buyer["address"], payto)
+        check(f"[{name}] 中身が 422 なら 422 を返し、JPYC は動かない", res.get("status") == 422 and abs(b3[payto] - b2[payto]) < 1e-9 and abs(b3[buyer["address"]] - b2[buyer["address"]]) < 1e-9, (o + e)[-200:] + str(b3))
         stop(p)
 
     fb = bal(payto)[payto]

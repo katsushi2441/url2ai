@@ -30,7 +30,7 @@ import {
 import { polygon } from "viem/chains";
 import { privateKeyToAccount } from "viem/accounts";
 // 確かめる・送るは kmind の facilitator（127.0.0.1:18375）に任せる（2026-12-15・jpyc-facilitator.js の頭を参照）
-import { JPYC_TOKEN_DEFAULT, jpycPaymentFrom, jpycSettle } from "./jpyc-facilitator.js";
+import { JPYC_TOKEN_DEFAULT, jpycPaymentFrom, jpycSettle, jpycVerify } from "./jpyc-facilitator.js";
 
 const HOST           = process.env.HOST            || "0.0.0.0";
 // 専用のenv名にする: 共有する.env.jpycのPORT_JPYC(8020=llm2api用)に上書きされないため
@@ -250,11 +250,10 @@ async function handle(req, res) {
     return json(res, 400, { error: err.message });
   }
 
-  let settlement;
   try {
-    settlement = await jpycSettle(auth, reqs);   // 額・送り先・署名・期限・nonce・残高を確かめて送る
+    await jpycVerify(auth, reqs);   // 先に確かめるだけ（額・送り先・署名・期限・nonce・残高）。送金は中身が成功してから
   } catch (err) {
-    return json(res, 402, { ...payment402Body(), error: `settle failed: ${err.message}` });
+    return json(res, 402, { ...payment402Body(), error: `verify failed: ${err.message}` });
   }
 
   let result;
@@ -262,6 +261,20 @@ async function handle(req, res) {
     result = await proxyToUrl2brain(suffix, injected);
   } catch (err) {
     return json(res, 502, { ok: false, error: `upstream error: ${err.message}` });
+  }
+
+  // 中身が失敗（4xx・5xx）なら代金を取らない。成功したときだけ送金して結果を渡す
+  if (result.status >= 400) {
+    res.writeHead(result.status, {
+      "Content-Type": result.headers["content-type"] || "application/json",
+    });
+    return res.end(result.body);
+  }
+  let settlement;
+  try {
+    settlement = await jpycSettle(auth, reqs);   // 送金できなければ結果は渡さない
+  } catch (err) {
+    return json(res, 402, { ...payment402Body(), error: `settle failed: ${err.message}` });
   }
 
   res.writeHead(result.status, {
