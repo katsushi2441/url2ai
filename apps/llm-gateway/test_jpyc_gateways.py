@@ -3,17 +3,17 @@
 
   /usr/bin/python3 /home/kojima/work/url2ai/apps/llm-gateway/test_jpyc_gateways.py
 
-- Polygon の写し（kmind/x402 の hardhat フォーク）に、本物の JPYC（0xE7C3…）のコントラクトがそのまま載る
-- 確かめる・送るは kmind/x402/facilitator.mjs（写しに向けて試験用に起こす）
+- Polygon の写し（kjpycpay の hardhat フォーク）に、本物の JPYC（0xE7C3…）のコントラクトがそのまま載る
+- 確かめる・送るは kjpycpay/facilitator.mjs（写しに向けて試験用に起こす）
 - 各ゲートウェイの転送先は、何でも 200 を返す偽物（本物の LLM・分析は呼ばない）
-- 払う側は kmind/x402/pay.mjs（AI が使う道具）と、test_jpyc_sign.mjs（旧形式・悪い署名を作る）
+- 払う側は kjpycpay/pay.mjs（AI が使う道具）と、test_jpyc_sign.mjs（旧形式・悪い署名を作る）
 """
 import http.client, http.server, json, os, secrets, shutil, signal, subprocess, sys, threading, time
 from pathlib import Path
 
 GW = Path(__file__).resolve().parent
 APPS = GW.parent
-KX = Path("/home/kojima/work/kmind/x402")
+KX = Path("/home/kojima/work/kjpycpay")
 OUT = GW / "outputs" / "test-jpyc-gateways"
 NODE = "/home/kojima/.local/node-v22.15.0/bin/node"
 JPYC = "0xE7C3D8C9a439feDe00D2600032D5dB0Be71C3c29"

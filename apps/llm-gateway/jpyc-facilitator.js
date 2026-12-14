@@ -5,12 +5,12 @@
  *   - 旧 JPYC（前払式 0x431D…）を指していた（いまの JPYC は電子決済手段 0xE7C3…）
  *   - 送金の代行を、受け取る財布そのもの（POL 0）でしていた → 一度も送金できていなかった
  *   - 署名された額（authorization.value）と送り先（authorization.to）を確かめていなかった
- * 確かめる・送るは、kmind の facilitator（kmind/x402/facilitator.mjs・127.0.0.1:18375・unit kmind-x402）に任せる。
+ * 確かめる・送るは、kmind の facilitator（kjpycpay/facilitator.mjs・127.0.0.1:18375・unit kmind-x402）に任せる。
  * facilitator は額が条件と完全に同じか・送り先が許した財布か・署名・期限・使用済み nonce・残高を確かめてから送る。
  *
  * 設定（環境変数）:
  *   JPYC_FACILITATOR_URL    既定 http://127.0.0.1:18375
- *   JPYC_FACILITATOR_TOKEN  facilitator の合言葉（kmind/x402/.env の KMIND_X402_TOKEN と同じ）
+ *   JPYC_FACILITATOR_TOKEN  facilitator の合言葉（kjpycpay/.env の KMIND_X402_TOKEN と同じ）
  *   JPYC_TOKEN              既定 0xE7C3D8C9a439feDe00D2600032D5dB0Be71C3c29
  */
 import { Buffer } from "node:buffer";
@@ -20,7 +20,7 @@ const FAC_URL = (process.env.JPYC_FACILITATOR_URL || "http://127.0.0.1:18375").r
 const FAC_TOKEN = (process.env.JPYC_FACILITATOR_TOKEN || "").trim();
 
 if (FAC_TOKEN.length < 24) {
-  console.error("JPYC_FACILITATOR_TOKEN is required (kmind/x402/.env の KMIND_X402_TOKEN)");
+  console.error("JPYC_FACILITATOR_TOKEN is required (kjpycpay/.env の KMIND_X402_TOKEN)");
   process.exit(1);
 }
 
