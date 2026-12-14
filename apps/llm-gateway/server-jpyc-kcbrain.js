@@ -26,6 +26,8 @@ import {
 } from "viem";
 import { polygon } from "viem/chains";
 import { privateKeyToAccount } from "viem/accounts";
+// 確かめる・送るは kmind の facilitator（127.0.0.1:18375）に任せる（2026-12-15・jpyc-facilitator.js の頭を参照）
+import { JPYC_TOKEN_DEFAULT, jpycPaymentFrom, jpycSettle } from "./jpyc-facilitator.js";
 
 const HOST          = process.env.HOST           || "0.0.0.0";
 // 専用のenv名にする: 共有する.env.jpycのPORT_JPYC(8020=llm2api用)に上書きされないため
@@ -37,14 +39,13 @@ const KCBRAIN_TOKEN = (process.env.KCBRAIN_API_TOKEN || process.env.KCBRAIN_TOKE
 const MAX_BODY_BYTES = 64 * 1024;
 
 const JPYC_PAY_TO    = (process.env.JPYC_PAY_TO             || "").trim();
-const JPYC_RELAY_KEY = (process.env.JPYC_RELAY_PRIVATE_KEY  || "").trim();
 const JPYC_AMOUNT       = process.env.JPYC_AMOUNT_KCBRAIN       || "7500000000000000000";  // 7.5 JPYC ≒ $0.05
 const JPYC_AMOUNT_CHAIN = process.env.JPYC_AMOUNT_KCBRAIN_CHAIN || "7500000000000000000";  // 7.5 JPYC ≒ $0.05(全スキル統一)
-const JPYC_TOKEN     = process.env.JPYC_TOKEN  || "0x431D5dfF03120AFA4bDf332c61A6e1766eF37BDB";
+const JPYC_TOKEN     = process.env.JPYC_TOKEN  || JPYC_TOKEN_DEFAULT;
 const JPYC_RPC       = process.env.JPYC_RPC    || "https://polygon.drpc.org";
 
-if (!JPYC_PAY_TO || !JPYC_RELAY_KEY) {
-  console.error("JPYC_PAY_TO and JPYC_RELAY_PRIVATE_KEY are required");
+if (!JPYC_PAY_TO) {
+  console.error("JPYC_PAY_TO is required");
   process.exit(1);
 }
 if (!KCBRAIN_TOKEN) {
@@ -131,8 +132,6 @@ const EIP712_TYPES = {
 };
 
 const publicClient = createPublicClient({ chain: polygon, transport: viemHttp(JPYC_RPC) });
-const account      = privateKeyToAccount(JPYC_RELAY_KEY);
-const walletClient = createWalletClient({ account, chain: polygon, transport: viemHttp(JPYC_RPC) });
 
 console.log(`Crypto Brain JPYC gateway — payTo=${JPYC_PAY_TO} amount=${JPYC_AMOUNT} chain=${JPYC_AMOUNT_CHAIN}`);
 
@@ -159,54 +158,6 @@ function payment402Body(pathname) {
   };
 }
 
-async function verify402(auth, reqs, pathname) {
-  if (reqs.network !== "eip155:137")     throw new Error("wrong network");
-  if (reqs.asset.toLowerCase() !== JPYC_TOKEN.toLowerCase()) throw new Error("wrong token");
-  if (reqs.payTo.toLowerCase() !== JPYC_PAY_TO.toLowerCase()) throw new Error("wrong payTo");
-  if (BigInt(reqs.amount) < BigInt(amountFor(pathname))) throw new Error("insufficient amount");
-
-  const now = Math.floor(Date.now() / 1000);
-  if (Number(auth.validBefore) <= now) throw new Error("authorization expired");
-  if (pendingNonces.has(auth.nonce))   throw new Error("nonce in-flight");
-
-  const state = await publicClient.readContract({
-    address: JPYC_TOKEN, abi: JPYC_ABI, functionName: "authorizationState",
-    args: [auth.from, auth.nonce],
-  });
-  if (state !== 0) throw new Error("nonce already used");
-
-  const sig = `${auth.r}${auth.s.slice(2)}${Number(auth.v).toString(16).padStart(2, "0")}`;
-  const valid = await verifyTypedData({
-    address: auth.from, domain: EIP712_DOMAIN, types: EIP712_TYPES,
-    primaryType: "TransferWithAuthorization",
-    message: {
-      from: auth.from, to: auth.to,
-      value: BigInt(auth.value),
-      validAfter: BigInt(auth.validAfter), validBefore: BigInt(auth.validBefore),
-      nonce: auth.nonce,
-    },
-    signature: sig,
-  });
-  if (!valid) throw new Error("invalid signature");
-}
-
-async function settle402(auth) {
-  pendingNonces.add(auth.nonce);
-  try {
-    const hash = await walletClient.writeContract({
-      address: JPYC_TOKEN, abi: JPYC_ABI, functionName: "transferWithAuthorization",
-      args: [
-        auth.from, auth.to, BigInt(auth.value),
-        BigInt(auth.validAfter), BigInt(auth.validBefore),
-        auth.nonce, Number(auth.v), auth.r, auth.s,
-      ],
-    });
-    const receipt = await publicClient.waitForTransactionReceipt({ hash, confirmations: 1 });
-    return { hash, status: receipt.status };
-  } finally {
-    pendingNonces.delete(auth.nonce);
-  }
-}
 
 function proxyToKcbrain(upstreamPath, rawBody) {
   return new Promise((resolve, reject) => {
@@ -276,17 +227,15 @@ async function handle(req, res) {
 
   let auth, reqs;
   try {
-    const parsed = JSON.parse(Buffer.from(raw, "base64").toString("utf8"));
-    auth = parsed.paymentPayload.authorization;
-    reqs = parsed.paymentRequirements;
-    await verify402(auth, reqs, url.pathname);
+    auth = jpycPaymentFrom(raw);                              // 旧形式（v・r・s）も標準（signature）も読む
+    reqs = payment402Body(url.pathname).accepts[0];   // 条件はこちらの価格で組む（払う側の欄は信じない）
   } catch (err) {
     return json(res, 402, { ...payment402Body(url.pathname), error: err.message });
   }
 
   let settlement;
   try {
-    settlement = await settle402(auth);
+    settlement = await jpycSettle(auth, reqs);   // 額・送り先・署名・期限・nonce・残高を確かめて送る
   } catch (err) {
     return json(res, 402, { ...payment402Body(url.pathname), error: `settle failed: ${err.message}` });
   }

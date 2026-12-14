@@ -80,3 +80,13 @@ curl -fsS http://192.168.0.11:8010/pdf/healthz
 ```
 
 0.11のゲートウェイはPDF処理を0.3へ転送するため、ERNIE venvへPDF/OCR依存を重複導入しない。
+
+## JPYC x402 ゲートウェイ（6本）の決済（2026-12-15 作り直し）
+
+- LLM2API(8020)・OSS2API(8017)・FX Brain(18327)・Crypto Brain(18331)・Stock Brain(18349)・URL2AI Brain(18333) は、
+  確かめる・送るを **kmind の facilitator（127.0.0.1:18375・user unit `kmind-x402`・`kmind/x402/facilitator.mjs`）** に任せる。共通部品は `apps/llm-gateway/jpyc-facilitator.js`。
+- JPYC は **新しい住所 `0xE7C3D8C9a439feDe00D2600032D5dB0Be71C3c29`**（電子決済手段）。旧 `0x431D…` に戻さない。
+- 受け取る財布は `0xd5d3…1FC4`（`.env.jpyc` の JPYC_PAY_TO）。`JPYC_RELAY_PRIVATE_KEY` はこの財布の鍵で、送金には使わないが JPYC を引き出すのに要るので消さない。
+- ガス代は facilitator の中継の財布（`0xb757…aC9A`）。POL が切れると全部の JPYC 決済が止まる。
+- 直す前は「署名された額と送り先を確かめていない」穴があった（1 wei で通る・別の住所へ送らせられる）。額・送り先の確認を facilitator から外さない。
+- 試験: `/usr/bin/python3 apps/llm-gateway/test_jpyc_gateways.py`（Polygon の写しで6本とも払う・52項目）。

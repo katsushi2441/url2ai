@@ -147,7 +147,8 @@ curl -s -X POST https://exbridge.ddns.net:8015/url/scan \
 `server-jpyc.js`（ポート 8017）は x402 プロトコルで JPYC 決済を処理します。
 
 - チェーン: Polygon（chainId 137）
-- トークン: JPYC（`0x431D5dfF03120AFA4bDf332c61A6e1766eF37BDB`）
+- トークン: JPYC（`0xE7C3D8C9a439feDe00D2600032D5dB0Be71C3c29`・電子決済手段の JPYC。2026-12-15 に旧 `0x431D…` から切り替え）
+- 確認と送金: kmind の facilitator（`127.0.0.1:18375`・unit `kmind-x402`）。ガス代は当社持ち。署名は標準の `payload.signature` 形式も、旧形式（`paymentPayload.authorization` の v・r・s）も受ける
 - 料金: 1.5 JPYC / リクエスト（約 1 円）
 - 署名方式: EIP-3009 `transferWithAuthorization`
 
