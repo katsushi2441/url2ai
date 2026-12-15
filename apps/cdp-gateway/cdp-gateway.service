@@ -3,7 +3,7 @@ Description=CDP x402 Gateway (OSS2API + LLM2API, Bazaar Discovery, port 8021)
 After=network.target
 
 [Service]
-WorkingDirectory=/home/kojima/exdirect/url2ai/apps/cdp-gateway
+WorkingDirectory=/home/kojima/work/url2ai/apps/cdp-gateway
 ExecStart=/home/kojima/.nvm/versions/node/v20.20.2/bin/node server.js
 Restart=always
 RestartSec=5
@@ -13,9 +13,9 @@ Environment=OSS2API_URL=http://127.0.0.1:8015
 Environment=LLM_URL=http://127.0.0.1:8019
 Environment=NETWORK=base
 Environment=PRICE_OSS=$0.01
-Environment=PRICE_LLM=$0.01
-Environment=CDP_API_KEY_ID=39d89997-f82e-449f-8ed3-bec854b976aa
-Environment=CDP_API_KEY_SECRET=pCqU2Yry1NqwY8U0KrqFI86xUdTOkNjPINLfOWcYh5R2X9jnjTOZnuNhThk5AU7TIW/wtqYmVo0EFLwfhdhnpA==
+Environment=PRICE_LLM=$0.05
+# CDP の鍵はここに書かない。/etc/cdp-gateway.env（root:root 600）に置く。書式は cdp-gateway.env.example
+EnvironmentFile=/etc/cdp-gateway.env
 
 [Install]
 WantedBy=multi-user.target
